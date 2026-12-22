@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Web
+web/node_modules/
+web/dist/
+# Gerado por `python -m bench.build`; o CI refaz a cada deploy
+web/public/data/
+
+# Conversas de execuções interrompidas, usadas para retomar
+data/resultados/.parcial/
+# Chaves de API, lidas por bench.run e bench.julgar; nunca versionar
+.env

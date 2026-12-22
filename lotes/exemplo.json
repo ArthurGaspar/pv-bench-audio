@@ -1,0 +1,9 @@
+{
+ "esquema": 1,
+ "descricao": "Planos gratuitos: agente e chamador no Groq, as duas configurações, uma execução. O juiz roda depois, no Gemini (bench.julgar), para ser de outra família que o agente.",
+ "chamador": {"modelo": "groq/qwen/qwen3.8-27b", "temperatura": 0.8, "intervalo": 2},
+ "padrao": {"configs": ["traduzido", "localizado"], "execucoes": 1, "temperatura": 0.3, "max_turnos": 12, "paralelo": 1, "intervalo": 2},
+ "agentes": [
+  {"modelo": "groq/openai/gpt-oss-120b", "extra": {"reasoning_effort": "low"}}
+ ]
+}

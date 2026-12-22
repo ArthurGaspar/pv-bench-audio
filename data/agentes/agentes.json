@@ -1,0 +1,11 @@
+{
+ "esquema": 1,
+ "configuracoes": [
+  {"id": "traduzido", "titulo": "De fábrica, traduzido", "prompt": "traduzido.md", "original": "fabrica-en.md",
+   "saudacao": "Olá! Obrigado por ligar para a Sacola. Meu nome é Iara. Como posso ajudá-lo hoje?",
+   "descricao": "O prompt em inglês de um template de atendimento (fabrica-en.md) traduzido ao pé da letra, com os artefatos de tradução típicos: 'Número de Seguro Social', 'código postal', 'mercearia', saudação no masculino. Mesmas ferramentas."},
+  {"id": "localizado", "titulo": "Localizado", "prompt": "localizado.md",
+   "saudacao": "Oi, aqui é a Iara, da Sacola. Em que posso ajudar?",
+   "descricao": "Escrito em português brasileiro para o contexto: ditado de CPF e CEP, LGPD, Lei do SAC, nomes regionais da feira, marcas de remédio, tratamento e interrupções. Mesmas ferramentas."}
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "esquema": 1,
+ "descricao": "Teste de fumaça: um cenário por desafio com a configuração localizada, para conferir chaves e formato antes do lote completo. Não grava rodada.",
+ "cenarios": ["cpf-01", "cep-02", "feira-02", "bula-03", "role-02", "idoso-03", "sac-01", "gringo-02", "lgpd-02"],
+ "chamador": {"modelo": "groq/qwen/qwen3.8-27b", "temperatura": 0.8, "intervalo": 2},
+ "padrao": {"configs": ["localizado"], "temperatura": 0.3, "max_turnos": 10, "intervalo": 2},
+ "agentes": [{"modelo": "groq/openai/gpt-oss-120b", "extra": {"reasoning_effort": "low"}}]
+}
