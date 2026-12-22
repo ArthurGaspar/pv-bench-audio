@@ -15,9 +15,10 @@ python -m bench.run lotes/exemplo.json [--so-validar] [--cenarios ID|desafio ...
 python -m bench.julgar --modelo gemini/gemini-3.1-flash-lite [--intervalo 4] [--refazer]
 python -m bench.anotacao exportar data/anotacoes/X.csv
 python -m bench.anotacao concordancia data/anotacoes/X.csv [--json rel.json]
+python -m bench.voz saldo | sincronizar | ligar --config localizado --cenarios ID... --confirmar [--gravar]
 ```
 
-`bench.run` e `bench.julgar` chamam modelos de verdade (cota de plano gratuito ou dinheiro). Não rode sem o usuário pedir. Para validar mudanças, use `pytest` e `bench.build`, como o CI faz.
+`bench.run` e `bench.julgar` chamam modelos de verdade (cota de plano gratuito ou dinheiro), e `bench.voz ligar` gasta créditos da ElevenLabs (~450 por minuto; o plano gratuito tem 10.000 por mês). Não rode nenhum deles sem o usuário pedir. Para validar mudanças, use `pytest` e `bench.build`, como o CI faz.
 
 ## Arquitetura
 
@@ -28,6 +29,7 @@ python -m bench.anotacao concordancia data/anotacoes/X.csv [--json rel.json]
 - `bench/metricas.py`: métricas por regra a partir da transcrição. `bench/juiz.py`: rubrica, transcrição cega, extração do veredito.
 - `bench/esquema.py`: esquema da rodada, `nome_arquivo`, conferência contra conjunto e configuração.
 - `bench/run.py`: lote, checkpoint em `data/resultados/.parcial/*.jsonl` e retomada. `bench/julgar.py`: grava o veredito bruto dentro da rodada.
+- `bench/voz.py`: amostra de voz na ElevenLabs (agente com LLM próprio na Groq, ferramentas como client tools, chamador com edge-tts por WebSocket). Rodadas em `data/resultados/voz/`, fora do placar. Detalhes em `docs/voz.md`.
 - `bench/anotacao.py`: planilha cega e kappa (juiz × humano, regra × humano). `bench/build.py`: placar, comparação pareada, calibração.
 - `web/src/`: shell de app (barra, trilho, status). Vistas: `Comparacao`, `Placar`, `Conversas`, `Desafios`, `Juiz`; método em modal (`Metodo`). Estado na URL por hash.
 

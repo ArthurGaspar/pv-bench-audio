@@ -70,10 +70,19 @@ def mensagens(persona: dict, cenario: dict, turnos: list[dict]) -> list[dict]:
 
 
 def terminou(fala: str) -> tuple[str, bool]:
-    """Separa a marca de fim da fala."""
-    if FIM in fala:
-        return fala.replace(FIM, "").strip(), True
-    return fala.strip(), False
+    """Separa a marca de fim da fala e limpa o que o LLM do chamador não devia ter dito.
+
+    Às vezes ele copia marcas internas ("[você interrompeu aqui]") ou escreve o próprio
+    raciocínio depois de um colchete ("[CORREÇÃO: ...] Na verdade, ..."). Quando há fala
+    antes do primeiro colchete, só ela vale; quando não há, só os colchetes saem.
+    """
+    despediu = FIM in fala
+    fala = fala.replace(FIM, "")
+    antes = fala.split("[", 1)[0].strip()
+    if "[" in fala and antes:
+        fala = antes
+    fala = re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]?", " ", fala)).strip()
+    return fala, despediu
 
 
 def com_ruido(fala: str, ruido: float, semente: str) -> str:

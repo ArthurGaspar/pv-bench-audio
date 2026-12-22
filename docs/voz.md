@@ -1,39 +1,63 @@
-# Fase de voz: plataforma e custo
+# Amostra de voz: ElevenLabs
 
-O modo texto não mede o que só existe com áudio: latência até a primeira palavra, barge-in de verdade, reconhecimento de CPF falado com sotaque e ruído, e a pronúncia de nomes de remédio. Essa fase roda o mesmo conjunto numa plataforma de voz, numa amostra pequena para caber no crédito gratuito.
+O modo texto não mede o que só existe com áudio: latência até a primeira palavra, barge-in, reconhecimento de CPF falado com sotaque e ruído, pronúncia de nomes de remédio. A amostra de voz roda os mesmos cenários numa plataforma real, em poucas ligações.
 
-## Escolha: Vapi
+## Como funciona
 
-Pesquisa de dezembro de 2026 (preços mudam; confira na hora de criar a conta):
+```powershell
+python -m bench.voz saldo                                    # créditos usados no ciclo
+python -m bench.voz sincronizar                              # cria ou atualiza secret, ferramentas e agentes
+python -m bench.voz ligar --config localizado --cenarios cpf-02 --confirmar --gravar
+```
 
-| Plataforma | Gratuito | Depois |
-|---|---|---|
-| Vapi | crédito inicial de ~US$ 5 (algumas fontes dizem US$ 10) | US$ 0,05/min de plataforma + provedores |
-| ElevenLabs Agents | 15 min/mês no plano Free | US$ 0,08/min extra |
-| Retell | US$ 10 de crédito | a partir de US$ 0,07/min, ~US$ 0,11–0,15 realista |
+- **Agente:** criado pela API com o prompt e a saudação de `data/agentes/` e a voz "River", a única neutra verificada em português entre as vozes padrão; não há voz brasileira. A autenticação fica ligada, para ninguém ligar para o agente com o id. Os ids ficam em `data/agentes/elevenlabs.json`, fora do git.
+- **LLM:** o mesmo do modo texto (`openai/gpt-oss-120b`), configurado como "custom LLM" apontando para a API compatível com OpenAI da Groq. A chave da Groq fica guardada como *secret* na conta ElevenLabs. O LLM não é cobrado pela plataforma; gasta a cota da Groq.
+- **Ferramentas:** as oito da Sacola, como *client tools*. A plataforma pede pela conexão WebSocket, `bench.voz` executa `dominio.executar` localmente e devolve o resultado. Não precisa de servidor público.
+- **Chamador:** o mesmo LLM com persona do modo texto. A fala vira áudio com o edge-tts (vozes neurais da Microsoft, gratuito, sem gastar créditos da ElevenLabs), com velocidade por persona e ruído de fundo misturado na intensidade `ruido`. É enviada em quadros de 100 ms, em tempo real, como um microfone.
+- **Gravação:** com `--gravar`, cada ligação vira um WAV em `data/audio/` (fora do git), com as duas vozes na linha do tempo em que se ouviram.
 
-A Vapi deixa usar chaves próprias dos provedores (Integrations no painel). Com chave própria, ela cobra só os US$ 0,05/min da plataforma, e o resto sai do plano de cada provedor:
+## O que é medido a mais
 
-- **LLM**: Groq, com a mesma chave do modo texto (plano gratuito);
-- **STT**: Deepgram, com crédito de cadastro, modelo com `pt-BR`;
-- **TTS**: Azure Speech, com camada gratuita mensal e vozes `pt-BR` neurais;
-- **transporte**: chamada web ou WebSocket, sem número de telefone, para não pagar telefonia.
+Fica gravado em `conversa["voz"]` de cada rodada em `data/resultados/voz/`:
 
-Com ~US$ 5, dá uns 100 minutos de plataforma. Uma amostra de 1 cenário por desafio × 2 configurações são 18 chamadas de ~1,5 min, cerca de 27 min (US$ 1,35), e sobra crédito para refazer.
+- **`latencias`:** do fim da fala do cliente ao primeiro áudio da atendente, por turno.
+- **`barge_in`:** quando o cliente fala por cima, se a plataforma detectou a interrupção e em quantos segundos.
+- **`atendente_cortou_cliente`:** quantas vezes a atendente começou a falar antes de o cliente terminar.
+- **`ouvido`** em cada fala do cliente: o que o reconhecimento de fala da plataforma transcreveu.
+- **`creditos`:** o custo da ligação, lido da própria conversa na API. O contador da assinatura atrasa alguns minutos.
 
-## O que falta implementar
+As métricas por regra (`bench.metricas`) valem igual para as conversas de voz.
 
-1. `bench/plataformas/vapi.py`: criar ou atualizar dois assistentes (traduzido e localizado) pela API da Vapi a partir de `data/agentes/`, com as mesmas oito ferramentas.
-2. As ferramentas precisam de um endpoint que a Vapi chame (`server.url`). Para rodar local, um servidor HTTP mínimo sobre `bench.dominio.executar` exposto por túnel. Isso precisa ser verificado na documentação atual antes de escrever.
-3. O chamador em áudio: a fala do chamador simulado vira áudio por TTS com voz da região da persona, com ruído de fundo mixado pela intensidade `ruido`, e é enviada pelo transporte WebSocket. A transcrição e os eventos da chamada voltam pela API da Vapi e são gravados no mesmo formato de conversa, com `plataforma: "vapi"`.
-4. Métricas novas só da voz: tempo até a primeira palavra do agente, se ele parou de falar quando o chamador entrou por cima, e a taxa de erro do STT nos dígitos.
+## Custo
 
-O esquema da rodada já tem `plataforma`, então rodadas de voz e de texto convivem no mesmo placar.
+No plano gratuito são 10.000 créditos por mês, compartilhados por tudo na ElevenLabs. Uma ligação de agente custou **~450 créditos por minuto**, quase tudo pelo minuto de voz; o LLM próprio sai de graça. As 9 ligações da amostra levaram 83 s em média.
+
+Proteções do `bench.voz`:
+
+- nada liga sem `--confirmar`;
+- o saldo é conferido antes de cada ligação, e o script para se restar menos de 1.500 créditos;
+- cada ligação tem teto de 150 s.
+
+## Limitações conhecidas
+
+- **Barge-in pouco exercitado:** sintetizar a fala do chamador leva ~5 s, então ele raramente entra por cima da atendente. Gerar a fala de interrupção em paralelo com a fala da atendente resolveria.
+- **Turnos longos:** a fala degenerada do gpt-oss ("(aguardando resposta)… ainda está aí?") é falada em voz alta e alonga as ligações.
+- **Sem comparação em voz:** o saldo gratuito não cobre comparar traduzido × localizado em voz; essa comparação fica no modo texto.
+
+## Plataformas consideradas
+
+Preços de dezembro de 2026:
+
+| Plataforma | Gratuito |
+|---|---|
+| ElevenLabs Agents (escolhida) | 10.000 créditos/mês, cerca de 20 minutos de agente |
+| Vapi | crédito inicial de ~US$ 5; com chaves próprias, US$ 0,05/min de plataforma |
+| Retell | US$ 10 de crédito |
 
 ## Fontes
 
+- [ElevenLabs Agents WebSocket API](https://elevenlabs.io/docs/agents-platform/api-reference/agents-platform/websocket)
+- [ElevenLabs custom LLM](https://elevenlabs.io/docs/agents-platform/customization/llm/custom-llm)
+- [ElevenLabs client tools](https://elevenlabs.io/docs/agents-platform/customization/tools/client-tools)
+- [ElevenLabs pricing](https://elevenlabs.io/pricing)
 - [Vapi: provider keys](https://docs.vapi.ai/customization/provider-keys)
-- [Vapi pricing breakdown (voiceai.guide)](https://voiceai.guide/vapi-review/pricing)
-- [Vapi: crédito de US$ 5 (omidsaffari.com)](https://omidsaffari.com/blog/vapi-pricing)
-- [ElevenLabs Agents pricing 2026 (stork.ai)](https://www.stork.ai/blog/elevenlabs-agents-pricing-2026)
-- [Retell AI pricing (conversiongems)](https://www.conversiongems.com/tools/retell-2cb43)

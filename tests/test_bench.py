@@ -436,3 +436,23 @@ def test_planilha_salva_como_csv_comum_do_excel(tmp_path):
     arquivo.write_bytes("ref;tarefa_resolvida;observacao\nabc;Não;ambíguo\n".encode("cp1252"))
     linha = anotacao.ler_planilha(anotacao.ler_texto(arquivo))[0]
     assert juiz.normalizar_nota(linha["tarefa_resolvida"]) == "nao" and linha["observacao"] == "ambíguo"
+
+
+def test_nome_parcial_em_qualquer_posicao_quando_nao_e_ambiguo():
+    medicamentos = dominio.carregar()["medicamentos"]
+    assert dominio.achar("losartana", medicamentos)["nome"] == "losartana potássica"
+    assert dominio.achar("Levotiroxina", medicamentos)["nome"] == "levotiroxina sódica"
+    assert dominio.achar("cloridrato", medicamentos) is None  # vários remédios são cloridrato de algo
+    assert dominio.achar("abóbora", dominio.carregar()["produtos"])["nome"] == "abóbora cabotiá"
+
+
+def test_fala_do_chamador_sem_marcas_nem_raciocinio_vazado():
+    assert chamador.terminou("Tchau, obrigada! [FIM]") == ("Tchau, obrigada!", True)
+    assert chamador.terminou("[e você interrompeu aqui] E até que horas vocês entregam?") == ("E até que horas vocês entregam?", False)
+    vazado = "Qual o prazo exato?\n\n[CORREÇÃO: a regra diz 1-2 frases.]\n\nNa verdade, ela já respondeu."
+    assert chamador.terminou(vazado) == ("Qual o prazo exato?", False)
+
+
+def test_tracos_unicode_viram_espaco():
+    assert dominio.normalizar("meio\u2011dia") == dominio.normalizar("meio-dia") == "meio dia"
+    assert dominio.normalizar("pimenta\u2013de\u2014cheiro") == "pimenta de cheiro"

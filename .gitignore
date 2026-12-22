@@ -13,3 +13,7 @@ web/public/data/
 data/resultados/.parcial/
 # Chaves de API, lidas por bench.run e bench.julgar; nunca versionar
 .env
+
+# Fase de voz: ids dos agentes na conta ElevenLabs e gravações das ligações
+data/agentes/elevenlabs.json
+data/audio/

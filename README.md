@@ -37,7 +37,12 @@ Pelo juiz LLM, de outra família que o agente (`bench/juiz.py`): tarefa resolvid
 
 ## Modo texto e modo voz
 
-A primeira fase roda em **modo texto**, de graça, nos planos gratuitos do Groq e do Gemini: agente e chamador são LLMs, o ruído é simulado apagando palavras antes de chegar ao agente e a interrupção corta a fala do agente no meio. Isso mede compreensão, entidades, política (LGPD, SAC, bula) e deriva. Latência de voz, barge-in real e reconhecimento de fala ficam para a fase em plataforma de voz; veja [docs/voz.md](docs/voz.md).
+O benchmark tem duas camadas, como numa operação real:
+
+- **Modo texto:** barato e rápido, roda a cada mudança de prompt. Agente e chamador são LLMs nos planos gratuitos do Groq e do Gemini. O ruído é simulado apagando palavras antes de chegarem ao agente, e a interrupção corta a fala do agente no meio. Mede compreensão, entidades, política (LGPD, SAC, bula) e deriva, com muitas conversas.
+- **Amostra de voz:** ligações de verdade com um agente na ElevenLabs (`bench/voz.py`). O agente usa o mesmo prompt, as mesmas ferramentas e o mesmo LLM do modo texto (gpt-oss-120b, que a plataforma chama na Groq). O cliente é o mesmo chamador simulado, com voz sintética regional (pt-BR, pt-PT ou espanhol argentino) e ruído de fundo. Mede o que só existe com áudio: latência de voz, barge-in e o que o reconhecimento de fala realmente ouviu. Detalhes e custos em [docs/voz.md](docs/voz.md).
+
+Numa avaliação para um cliente, os minutos de voz saem da conta da plataforma dele. Aqui, a amostra coube no plano gratuito da ElevenLabs.
 
 ## Rodadas incluídas
 
@@ -59,6 +64,29 @@ A diferença pareada por cenário é **+4 p.p., com IC 95% de −19 a +30 p.p.**
 - terceira idade: de 33% para 67%.
 
 Ele piora em CPF, rolê, bula e SAC. Parte dessa piora é uma regressão criada pelo próprio prompt localizado: a seção de LGPD fez o agente pedir CPF até para consultar preço ou bula (5 conversas, contra 1 no traduzido). Cada desafio tem 3 cenários, então os números variam em degraus de 33 p.p.
+
+### Amostra de voz (ElevenLabs)
+
+São 9 ligações, uma por desafio, todas com a configuração localizada, feitas em 22/12/2026 no plano gratuito.
+
+| | |
+|---|---|
+| Sucesso da tarefa (regra) | 7 de 9 |
+| Latência até a atendente começar a falar | mediana 1,15 s · p90 1,5 s · máxima 2,3 s |
+| Duração média da ligação | 83 s |
+| Custo | ~450 créditos por minuto de ligação; LLM na cota da Groq, sem custo na plataforma |
+
+O que a voz mostrou:
+
+- **Reconhecimento de fala:** "fexofenadína", pronunciado errado, foi transcrito certo, assim como o CEP 13083-970 ditado na rua e o CPF ditado dígito a dígito com correção no meio. Errou o regionalismo "visse?", transcrito como "vice?", e o nome "Iara", que virou "Yara".
+- **A falha do bula-02 é a mesma do modo texto:** o agente pediu CPF só para dizer se tinha o remédio, a cliente recusou e ele transferiu. A voz confirma a regressão do prompt localizado.
+- **A fala degenerada do gpt-oss também aparece na voz.** Ele gera de uma vez frases como "(aguardando resposta)… ainda está aí?", e a plataforma fala tudo em voz alta, queimando tempo e créditos.
+- **Barge-in ainda não foi bem exercitado.** A voz do chamador leva ~5 s para ser sintetizada, então a atendente normalmente termina de falar antes de o cliente entrar. No único caso em que o cliente falou por cima, a plataforma detectou e a atendente parou em 0,6 s.
+
+As outras duas ligações tiveram problemas do harness, já corrigidos:
+
+- **idoso-01:** a busca no catálogo não achava "losartana" dentro de "losartana potássica". Corrigido, mas a ligação não foi refeita, porque o saldo do mês acabou.
+- **cpf-02:** na primeira tentativa, o revezamento de turnos se perdia quando a atendente começava a falar antes do fim da fala do cliente. Foi refeito depois da correção e deu sucesso.
 
 ### Calibração do juiz
 
@@ -85,6 +113,7 @@ Ficam para a versão 0.2, que muda a impressão do conjunto e exige refazer as r
 - **Reticências:** quando o chamador usa reticências para ditar números devagar, o agente às vezes lê como pontos de verdade.
 - **Fala degenerada do gpt-oss:** várias falas grudadas numa só, o agente inventando a resposta do cliente e encerrando sozinho. Aconteceu nas duas configurações e conta contra o agente.
 - **Transferência muda:** o agente transfere para um humano sem dizer nada ao cliente. Hoje só o juiz pode pegar isso.
+- **Busca no catálogo:** as rodadas de texto foram feitas antes da correção, quando a busca não achava "losartana" dentro de "losartana potássica". Como isso muda o comportamento das ferramentas, entra na rodada da 0.2.
 
 O plano gratuito do Groq limita o gpt-oss-120b a 200 mil tokens por dia, cerca de um lote completo de 54 conversas. Mais execuções, para estreitar os intervalos, vêm nos próximos dias.
 

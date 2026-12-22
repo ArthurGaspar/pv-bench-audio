@@ -1,2 +1,6 @@
 litellm>=1.106
 pytest>=8
+# Fase de voz (bench.voz): conexão com a ElevenLabs, voz do chamador e decodificação de áudio
+websockets>=15
+edge-tts>=7
+miniaudio>=1.60

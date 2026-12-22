@@ -30,8 +30,13 @@ TERMINAIS = ("transferir_humano", "encerrar_atendimento")
 
 
 def normalizar(texto: str) -> str:
-    """Minúsculas, sem acento, espaços colapsados. Comparação de nomes e de falas."""
-    texto = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    """Minúsculas, sem acento, espaços colapsados. Comparação de nomes e de falas.
+
+    Traços de qualquer tipo viram espaço antes de tirar o que não é ASCII: os LLMs escrevem
+    "meio‑dia" com hífen inseparável (U+2011), que de outro modo sumiria e daria "meiodia".
+    """
+    texto = "".join(" " if unicodedata.category(c) == "Pd" else c for c in str(texto))
+    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]", " ", texto.lower())).strip()
 
 
@@ -134,8 +139,10 @@ def achar(nome: str, registros: list[dict]) -> dict | None:
     for r in registros:
         if normalizar(r["nome"]) == alvo:
             return r
-    # "fexofenadina" acha "cloridrato de fexofenadina"; o sal não precisa ser dito.
-    candidatos = [r for r in registros if alvo and re.search(rf"\b{re.escape(alvo)}$", normalizar(r["nome"]))]
+    # Parte do nome também vale, em qualquer posição: "fexofenadina" acha "cloridrato de
+    # fexofenadina" e "losartana" acha "losartana potássica". Só quando aponta para um item só:
+    # "cloridrato" sozinho é ambíguo e não acha nada.
+    candidatos = [r for r in registros if alvo and re.search(rf"\b{re.escape(alvo)}\b", normalizar(r["nome"]))]
     return candidatos[0] if len(candidatos) == 1 else None
 
 
