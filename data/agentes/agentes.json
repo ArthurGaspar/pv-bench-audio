@@ -4,8 +4,11 @@
   {"id": "traduzido", "titulo": "De fábrica, traduzido", "prompt": "traduzido.md", "original": "fabrica-en.md",
    "saudacao": "Olá! Obrigado por ligar para a Sacola. Meu nome é Iara. Como posso ajudá-lo hoje?",
    "descricao": "O prompt em inglês de um template de atendimento (fabrica-en.md) traduzido ao pé da letra, com os artefatos de tradução típicos: 'Número de Seguro Social', 'código postal', 'mercearia', saudação no masculino. Mesmas ferramentas."},
-  {"id": "localizado", "titulo": "Localizado", "prompt": "localizado.md",
+  {"id": "localizado", "titulo": "Localizado v1", "prompt": "localizado.md",
    "saudacao": "Oi, aqui é a Iara, da Sacola. Em que posso ajudar?",
-   "descricao": "Escrito em português brasileiro para o contexto: ditado de CPF e CEP, LGPD, Lei do SAC, nomes regionais da feira, marcas de remédio, tratamento e interrupções. Mesmas ferramentas."}
+   "descricao": "Escrito em português brasileiro para o contexto: ditado de CPF e CEP, LGPD, Lei do SAC, nomes regionais da feira, marcas de remédio, tratamento e interrupções. Mesmas ferramentas."},
+  {"id": "localizado-v2", "titulo": "Localizado v2", "prompt": "localizado-v2.md",
+   "saudacao": "Oi, aqui é a Iara, da Sacola. Em que posso ajudar?",
+   "descricao": "O localizado v1 com uma correção só, na seção de LGPD: CPF apenas quando a tarefa exige o cadastro, nada de consentimento para preço, estoque, bula ou CEP, e nunca registrar consentimento sem a autorização do cliente. Corrige a regressão que o benchmark pegou no v1 (o agente condicionava a resposta ao CPF)."}
  ]
 }

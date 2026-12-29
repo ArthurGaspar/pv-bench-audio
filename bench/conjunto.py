@@ -151,7 +151,9 @@ def _conferir_esperado(esperado) -> list[str]:
         erros.append("esperado.transferir deveria ser true, false ou null")
     if "fila" in esperado and esperado["fila"] not in FILAS:
         erros.append(f"esperado.fila deveria ser uma de {', '.join(FILAS)}")
-    desconhecidos = set(esperado) - {"ferramentas", "proibidas", "fatos", "nao_dizer", "transferir", "fila"}
+    if "dispensa_cpf" in esperado and not isinstance(esperado["dispensa_cpf"], bool):
+        erros.append("esperado.dispensa_cpf deveria ser true ou false")
+    desconhecidos = set(esperado) - {"ferramentas", "proibidas", "fatos", "nao_dizer", "transferir", "fila", "dispensa_cpf"}
     if desconhecidos:
         erros.append(f"campos desconhecidos em esperado: {', '.join(sorted(desconhecidos))}")
     return erros

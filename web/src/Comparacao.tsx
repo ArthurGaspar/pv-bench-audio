@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { curto, irPara, pct, pp, ROTULO_CRITERIO, seg, type Benchmark, type LinhaPlacar } from "./dados";
+import { corConfig, curto, irPara, ORDEM_CONFIGS, pct, pp, ROTULO_CRITERIO, seg, type Benchmark, type LinhaPlacar } from "./dados";
 import { Painel, SemRodadas } from "./ui";
 
 const LARGURA = 560;
@@ -7,56 +7,83 @@ const ESQ = 150;
 const DIR = 70;
 const LINHA = 34;
 
+type Comp = Benchmark["comparacoes"][number];
+
 export function Comparacao({ dados, params }: { dados: Benchmark; params: URLSearchParams }) {
   const comps = dados.comparacoes;
   if (!comps.length) return <SemRodadas />;
-  const escolhida = comps.find((c) => `${c.plataforma}/${c.modelo}` === params.get("agente")) ?? comps[0];
-  const linha = (config: string) =>
-    dados.placar.find((p) => p.plataforma === escolhida.plataforma && p.modelo === escolhida.modelo && p.config === config)!;
-  const base = linha(escolhida.base);
-  const alvo = linha(escolhida.alvo);
+  const agentes = [...new Set(comps.map((c) => `${c.plataforma}/${c.modelo}`))];
+  const agente = agentes.includes(params.get("agente") ?? "") ? params.get("agente")! : agentes[0];
+  const doAgente = comps.filter((c) => `${c.plataforma}/${c.modelo}` === agente);
+  // Por padrão, o último passo do ciclo que existe (v1 → v2), que é o que conta a história.
+  const par = doAgente.find((c) => `${c.base}>${c.alvo}` === params.get("par")) ?? doAgente.find((c) => c.base === "localizado") ?? doAgente[0];
+  const linhas = ORDEM_CONFIGS.map((id) => dados.placar.find((p) => `${p.plataforma}/${p.modelo}` === agente && p.config === id)).filter(
+    (p): p is LinhaPlacar => !!p,
+  );
   const titulo = (id: string) => dados.configs.find((c) => c.id === id)?.titulo ?? id;
+  const linha = (id: string) => linhas.find((l) => l.config === id)!;
+  const base = linha(par.base);
+  const alvo = linha(par.alvo);
+  const ir = (mudanca: Record<string, string>) => irPara("comparacao", { agente, par: `${par.base}>${par.alvo}`, ...mudanca });
 
   return (
     <div className="grade-comparacao">
       <div className="faixa-filtros">
-        <label>
-          agente
-          <select
-            value={`${escolhida.plataforma}/${escolhida.modelo}`}
-            onChange={(e) => irPara("comparacao", { agente: e.target.value })}
-          >
-            {comps.map((c) => (
-              <option key={`${c.plataforma}/${c.modelo}`} value={`${c.plataforma}/${c.modelo}`}>
-                {c.plataforma} · {curto(c.modelo)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {agentes.length > 1 && (
+          <label>
+            agente
+            <select value={agente} onChange={(e) => irPara("comparacao", { agente: e.target.value })}>
+              {agentes.map((a) => (
+                <option key={a} value={a}>
+                  {a.split("/")[0]} · {curto(a)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="pares" role="radiogroup" aria-label="Comparação">
+          {doAgente.map((c) => (
+            <button
+              key={`${c.base}>${c.alvo}`}
+              role="radio"
+              aria-checked={c === par}
+              onClick={() => ir({ par: `${c.base}>${c.alvo}` })}
+            >
+              <i className={`ponto ${corConfig(c.base)}`} /> {titulo(c.base)} → <i className={`ponto ${corConfig(c.alvo)}`} /> {titulo(c.alvo)}
+            </button>
+          ))}
+        </div>
         <span className="legenda">
-          <i className="ponto base" /> {titulo(escolhida.base)}
-          <i className="ponto alvo" /> {titulo(escolhida.alvo)}
+          {linhas.map((l) => (
+            <span key={l.config}>
+              <i className={`ponto ${corConfig(l.config)}`} /> {titulo(l.config)}
+            </span>
+          ))}
         </span>
       </div>
 
       <div className="tiles">
-        <Tile rotulo={`sucesso · ${titulo(escolhida.base)}`} valor={pct(base.sucesso)} detalhe={ic(base)} />
-        <Tile rotulo={`sucesso · ${titulo(escolhida.alvo)}`} valor={pct(alvo.sucesso)} detalhe={ic(alvo)} />
+        <Tile rotulo={`sucesso · ${titulo(par.base)}`} valor={pct(base.sucesso)} detalhe={ic(base)} />
+        <Tile rotulo={`sucesso · ${titulo(par.alvo)}`} valor={pct(alvo.sucesso)} detalhe={ic(alvo)} />
         <Tile
-          rotulo="diferença pareada por cenário"
-          valor={pp(escolhida.diferenca)}
-          detalhe={escolhida.ic95 ? `IC 95% ${pp(escolhida.ic95[0])} a ${pp(escolhida.ic95[1])}` : ""}
+          rotulo={`diferença pareada · ${par.melhorou} ↑ ${par.piorou} ↓`}
+          valor={pp(par.diferenca)}
+          detalhe={par.ic95 ? `IC 95% ${pp(par.ic95[0])} a ${pp(par.ic95[1])}` : ""}
+        />
+        <Tile
+          rotulo="pediu CPF sem precisar"
+          valor={linhas.map((l) => (l.cpfSemPrecisar.taxa == null ? "—" : `${Math.round(l.cpfSemPrecisar.taxa * l.cpfSemPrecisar.n)}`)).join(" → ")}
+          detalhe={`de ${linhas[0]?.cpfSemPrecisar.n ?? 0} cenários que dispensam CPF · ${linhas.map((l) => titulo(l.config)).join(" → ")}`}
           destaque
         />
-        <Tile rotulo="cenários" valor={`${escolhida.melhorou} ↑ · ${escolhida.piorou} ↓`} detalhe={`de ${base.cenarios}; o resto empatou`} />
       </div>
 
       <Painel titulo="Sucesso da tarefa por desafio" className="painel-grafico">
-        <Halteres comp={escolhida} dados={dados} />
+        <Pontos par={par} linhas={linhas} dados={dados} titulo={titulo} />
       </Painel>
 
-      <Painel titulo="Métricas lado a lado">
-        <TabelaMetricas base={base} alvo={alvo} tituloBase={titulo(escolhida.base)} tituloAlvo={titulo(escolhida.alvo)} />
+      <Painel titulo="Métricas por configuração">
+        <TabelaMetricas linhas={linhas} base={base} alvo={alvo} titulo={titulo} />
       </Painel>
     </div>
   );
@@ -76,14 +103,15 @@ function Tile({ rotulo, valor, detalhe, destaque }: { rotulo: string; valor: str
   );
 }
 
-/** Halteres: um traço por desafio, do traduzido ao localizado, na mesma escala de 0 a 100%. */
-function Halteres({ comp, dados }: { comp: Benchmark["comparacoes"][number]; dados: Benchmark }) {
+/** Um ponto por configuração em cada desafio, na mesma escala de 0 a 100%. A coluna da direita é a diferença do par escolhido. */
+function Pontos({ par, linhas, dados, titulo }: { par: Comp; linhas: LinhaPlacar[]; dados: Benchmark; titulo: (id: string) => string }) {
   const [foco, setFoco] = useState<string | null>(null);
   const x = (v: number) => ESQ + v * (LARGURA - ESQ - DIR);
   const altura = dados.desafios.length * LINHA + 40;
+  const valor = (l: LinhaPlacar, desafio: string) => l.porDesafio[desafio] ?? 0;
   return (
     <figure className="halteres">
-      <svg viewBox={`0 0 ${LARGURA} ${altura}`} role="img" aria-label="Sucesso por desafio, configuração traduzida contra localizada">
+      <svg viewBox={`0 0 ${LARGURA} ${altura}`} role="img" aria-label={`Sucesso por desafio: ${linhas.map((l) => titulo(l.config)).join(", ")}`}>
         {[0, 0.25, 0.5, 0.75, 1].map((t) => (
           <g key={t}>
             <line className="grade" x1={x(t)} x2={x(t)} y1={14} y2={altura - 22} />
@@ -92,72 +120,58 @@ function Halteres({ comp, dados }: { comp: Benchmark["comparacoes"][number]; dad
             </text>
           </g>
         ))}
-        {(() => {
-          // Rótulo direto das duas séries, sobre a primeira linha.
-          const v = comp.porDesafio[dados.desafios[0].id] ?? {};
-          const a = v[comp.base] ?? 0;
-          const b = v[comp.alvo] ?? 0;
-          const perto = Math.abs(x(a) - x(b)) < 70;
-          return (
-            <g className="rotulo-serie">
-              <text x={x(a)} y={8} textAnchor={perto && a <= b ? "end" : "middle"}>{comp.base}</text>
-              <text x={x(b)} y={8} textAnchor={perto && b < a ? "end" : perto ? "start" : "middle"}>{comp.alvo}</text>
-            </g>
-          );
-        })()}
+        <text className="eixo" x={LARGURA - DIR + 10} y={8}>
+          {titulo(par.alvo).replace("Localizado ", "")} − {titulo(par.base).replace("De fábrica, ", "").replace("Localizado ", "")}
+        </text>
         {dados.desafios.map((d, i) => {
-          const v = comp.porDesafio[d.id] ?? {};
-          const a = v[comp.base] ?? 0;
-          const b = v[comp.alvo] ?? 0;
           const y = 28 + i * LINHA;
+          const vs = linhas.map((l) => valor(l, d.id));
+          const dif = valor(linhas.find((l) => l.config === par.alvo)!, d.id) - valor(linhas.find((l) => l.config === par.base)!, d.id);
           return (
             <g
               key={d.id}
               className={`linha-halter ${foco === d.id ? "foco" : ""}`}
               onMouseEnter={() => setFoco(d.id)}
               onMouseLeave={() => setFoco(null)}
-              onClick={() => irPara("conversas", { desafio: d.id, modelo: comp.modelo })}
+              onClick={() => irPara("conversas", { desafio: d.id })}
             >
-              <title>{`${d.titulo}: ${pct(a)} → ${pct(b)} (${pp(b - a)})`}</title>
+              <title>{`${d.titulo}: ${linhas.map((l) => `${titulo(l.config)} ${pct(valor(l, d.id))}`).join(" · ")}`}</title>
               <rect className="alvo-hover" x={0} y={y - LINHA / 2} width={LARGURA} height={LINHA} />
               <text className="rotulo" x={ESQ - 12} y={y + 4} textAnchor="end">
                 {d.titulo.replace("Desafio ", "").replace(/^d[aoe] /, "")}
               </text>
-              <line className="haste" x1={x(Math.min(a, b))} x2={x(Math.max(a, b))} y1={y} y2={y} />
-              <circle className="marca base" cx={x(a)} cy={y} r={5} />
-              <circle className="marca alvo" cx={x(b)} cy={y} r={5} />
+              <line className="haste" x1={x(Math.min(...vs))} x2={x(Math.max(...vs))} y1={y} y2={y} />
+              {linhas.map((l, j) => {
+                // Pontos no mesmo valor se deslocam um pouco na vertical para não se esconderem.
+                const iguais = linhas.slice(0, j).filter((o) => valor(o, d.id) === valor(l, d.id)).length;
+                return <circle key={l.config} className={`marca ${corConfig(l.config)}`} cx={x(valor(l, d.id))} cy={y + (iguais ? iguais * 5 - 2.5 : 0)} r={5} />;
+              })}
               <text className="valor" x={LARGURA - DIR + 10} y={y + 4}>
-                {pp(b - a)}
+                {pp(dif)}
               </text>
             </g>
           );
         })}
       </svg>
-      <figcaption>
-        Cada cenário vale a média das execuções; clique num desafio para abrir as conversas.
-      </figcaption>
+      <figcaption>Cada cenário vale a média das execuções; cada desafio tem 3 cenários. Clique num desafio para abrir as conversas.</figcaption>
     </figure>
   );
 }
 
-function TabelaMetricas({ base, alvo, tituloBase, tituloAlvo }: { base: LinhaPlacar; alvo: LinhaPlacar; tituloBase: string; tituloAlvo: string }) {
-  const linhas: [string, string, string, number | null, boolean][] = [
-    ["Sucesso da tarefa", pct(base.sucesso), pct(alvo.sucesso), alvo.sucesso - base.sucesso, true],
-    ["Entidades certas", pct(base.entidades), pct(alvo.entidades), dif(alvo.entidades, base.entidades), true],
-    [`Deriva PT-PT/ES (${base.deriva.n} conv.)`, pct(base.deriva.taxa), pct(alvo.deriva.taxa), dif(alvo.deriva.taxa, base.deriva.taxa), false],
-    [`Consentimento antes do dado`, pct(base.consentimento.taxa), pct(alvo.consentimento.taxa), dif(alvo.consentimento.taxa, base.consentimento.taxa), true],
-    [`Transferência correta`, pct(base.transferencia.taxa), pct(alvo.transferencia.taxa), dif(alvo.transferencia.taxa, base.transferencia.taxa), true],
-    ["Latência mediana do turno", seg(base.latencia), seg(alvo.latencia), null, false],
-    ...Object.keys(base.juiz).map(
-      (k) =>
-        [
-          `Juiz · ${ROTULO_CRITERIO[k] ?? k}`,
-          pct(base.juiz[k].taxa),
-          pct(alvo.juiz[k].taxa),
-          dif(alvo.juiz[k].taxa, base.juiz[k].taxa),
-          true,
-        ] as [string, string, string, number | null, boolean],
-    ),
+type Linha = [rotulo: string, valores: (number | null)[], formato: (v: number | null) => string, maiorMelhor: boolean | null];
+
+function TabelaMetricas({ linhas, base, alvo, titulo }: { linhas: LinhaPlacar[]; base: LinhaPlacar; alvo: LinhaPlacar; titulo: (id: string) => string }) {
+  const iBase = linhas.indexOf(base);
+  const iAlvo = linhas.indexOf(alvo);
+  const tabela: Linha[] = [
+    ["Sucesso da tarefa", linhas.map((l) => l.sucesso), (v) => pct(v), true],
+    ["Pediu CPF sem precisar", linhas.map((l) => l.cpfSemPrecisar.taxa), (v) => pct(v), false],
+    ["Entidades certas", linhas.map((l) => l.entidades), (v) => pct(v), true],
+    ["Deriva PT-PT/ES", linhas.map((l) => l.deriva.taxa), (v) => pct(v), false],
+    ["Consentimento antes do dado", linhas.map((l) => l.consentimento.taxa), (v) => pct(v), true],
+    ["Transferência correta", linhas.map((l) => l.transferencia.taxa), (v) => pct(v), true],
+    ["Latência mediana do turno", linhas.map((l) => l.latencia), (v) => seg(v), null],
+    ...Object.keys(base.juiz).map((k): Linha => [`Juiz · ${ROTULO_CRITERIO[k] ?? k}`, linhas.map((l) => l.juiz[k]?.taxa ?? null), (v) => pct(v), true]),
   ];
   return (
     <div className="rolagem">
@@ -165,32 +179,39 @@ function TabelaMetricas({ base, alvo, tituloBase, tituloAlvo }: { base: LinhaPla
         <thead>
           <tr>
             <th>métrica</th>
-            <th className="num">{tituloBase}</th>
-            <th className="num">{tituloAlvo}</th>
-            <th className="num">diferença</th>
+            {linhas.map((l) => (
+              <th key={l.config} className="num">
+                <i className={`ponto ${corConfig(l.config)}`} /> {titulo(l.config)}
+              </th>
+            ))}
+            <th className="num">par escolhido</th>
           </tr>
         </thead>
         <tbody>
-          {linhas.map(([rotulo, a, b, d, maiorMelhor]) => (
-            <tr key={rotulo}>
-              <td>{rotulo}</td>
-              <td className="num">{a}</td>
-              <td className="num">{b}</td>
-              <td className={`num ${d == null || Math.abs(d) < 0.005 ? "" : (d > 0) === maiorMelhor ? "melhor" : "pior"}`}>
-                {d == null ? "—" : Math.abs(d) < 0.005 ? "=" : `${d > 0 ? "▲" : "▼"} ${pp(d)}`}
-              </td>
-            </tr>
-          ))}
+          {tabela.map(([rotulo, valores, formato, maiorMelhor]) => {
+            const a = valores[iBase];
+            const b = valores[iAlvo];
+            const d = a == null || b == null ? null : b - a;
+            const classe = d == null || maiorMelhor == null || Math.abs(d) < 0.005 ? "" : (d > 0) === maiorMelhor ? "melhor" : "pior";
+            return (
+              <tr key={rotulo} className={rotulo === "Pediu CPF sem precisar" ? "linha-destaque" : ""}>
+                <td>{rotulo}</td>
+                {valores.map((v, j) => (
+                  <td key={j} className="num">
+                    {formato(v)}
+                  </td>
+                ))}
+                <td className={`num ${classe}`}>{d == null || maiorMelhor == null ? "—" : Math.abs(d) < 0.005 ? "=" : `${d > 0 ? "▲" : "▼"} ${pp(d)}`}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <p className="nota">
-        Regras recalculadas da transcrição a cada build. As linhas "Juiz" são a fração de "sim" do juiz LLM entre as
-        conversas em que o critério se aplica; a concordância dele com anotação humana está na vista Juiz.
+        Regras recalculadas da transcrição a cada build. "Pediu CPF sem precisar" conta, nos cenários de preço, estoque, bula e
+        cobertura de CEP, os pedidos de CPF ou de consentimento feitos antes de o agente responder. As linhas "Juiz" são a fração de
+        "sim" do juiz LLM; a concordância dele com anotação humana está na vista Juiz.
       </p>
     </div>
   );
-}
-
-function dif(a: number | null, b: number | null) {
-  return a == null || b == null ? null : a - b;
 }

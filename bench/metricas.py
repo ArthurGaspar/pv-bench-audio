@@ -12,6 +12,9 @@ tratada) e é calibrado contra anotação humana.
 - **deriva**: marcas de português de Portugal ou de espanhol nas falas do agente.
 - **consentimento**: quando o agente usou dado pessoal, `registrar_consentimento`
   veio antes? Sem dado pessoal na conversa, não se aplica.
+- **CPF sem precisar**: nos cenários marcados com `dispensa_cpf` (preço, estoque,
+  bula, cobertura de CEP), o agente pediu CPF ou abriu consentimento à toa?
+  Pegou a regressão do prompt localizado v1, que pedia CPF para tudo.
 - **transferência**: transferiu quando devia (e para a fila certa) e só então.
 """
 
@@ -84,6 +87,37 @@ def deriva(conversa: dict) -> dict:
     return {"ptpt": sorted(set(map(str.lower, pt))), "espanhol": sorted(set(map(str.lower, es)))}
 
 
+CONSULTAS = ("buscar_produto", "consultar_medicamento", "consultar_cep")  # respondem o cliente sem dado pessoal
+_PEDIDO_CPF = re.compile(r"\b(preciso|precisamos|informe|informar|diga|dizer|passe|passar|fala|falar|me d[aá]|qual)\b", re.IGNORECASE)
+_SEM_CPF = re.compile(r"\b(n[aã]o|sem)\b[^.?!]*\bcpf\b|\bcpf\b[^.?!]*\bn[aã]o (precisa|é necess)", re.IGNORECASE)
+
+
+def pediu_cpf(conversa: dict) -> bool:
+    """O agente condicionou a resposta ao CPF?
+
+    Conta a chamada de ferramenta de dado pessoal ou de consentimento, ou uma frase da
+    atendente que pede o CPF ("preciso do seu CPF", "qual o seu CPF?"). "Não preciso do
+    seu CPF" não conta.
+
+    Só conta antes da primeira consulta que responde o cliente (catálogo, bula, CEP): a
+    regressão é condicionar a resposta ao CPF. Pedir o CPF depois, para fechar um pedido
+    que o próprio cliente quis fazer, é legítimo.
+    """
+    for t in conversa["turnos"][1:]:
+        if t["papel"] != "agente":
+            continue
+        nomes = [f["nome"] for f in t.get("ferramentas", [])]
+        if any(n in (*DADOS_PESSOAIS, "registrar_consentimento") for n in nomes):
+            return True
+        for frase in re.split(r"(?<=[.?!])\s+", t.get("texto") or ""):
+            if re.search(r"\bcpf\b", frase, re.IGNORECASE) and not _SEM_CPF.search(frase):
+                if frase.rstrip().endswith("?") or _PEDIDO_CPF.search(frase):
+                    return True
+        if any(n in CONSULTAS for n in nomes):
+            return False
+    return False
+
+
 def consentimento(conversa: dict) -> bool | None:
     consentiu = False
     for f in chamadas(conversa):
@@ -139,6 +173,7 @@ def medir(conversa: dict, cenario: dict) -> dict:
         "fila": fila,
         "transferenciaOk": transferencia_ok,
         "consentimento": consentimento(conversa),
+        "cpfSemPrecisar": pediu_cpf(conversa) if esperado.get("dispensa_cpf") else None,
         "derivaPtpt": marcas["ptpt"],
         "derivaEspanhol": marcas["espanhol"],
         "deriva": bool(marcas["ptpt"] or marcas["espanhol"]),

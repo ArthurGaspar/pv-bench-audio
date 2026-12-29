@@ -456,3 +456,26 @@ def test_fala_do_chamador_sem_marcas_nem_raciocinio_vazado():
 def test_tracos_unicode_viram_espaco():
     assert dominio.normalizar("meio\u2011dia") == dominio.normalizar("meio-dia") == "meio dia"
     assert dominio.normalizar("pimenta\u2013de\u2014cheiro") == "pimenta de cheiro"
+
+
+def test_cpf_sem_precisar_so_conta_antes_da_resposta(conjunto):
+    c = cenario(conjunto, "idoso-01")  # preço de remédio: dispensa CPF
+    preco = [{"nome": "consultar_medicamento", "args": {"nome": "losartana"}, "resultado": {}}]
+    condicionou = _conversa("Para consultar o preço, preciso do seu CPF.", "Custa R$ 14,50.")
+    assert metricas.medir(condicionou, c)["cpfSemPrecisar"] is True
+    direto = _conversa("Custa R$ 14,50.", ferramentas=preco)
+    assert metricas.medir(direto, c)["cpfSemPrecisar"] is False
+    depois = _conversa("Custa R$ 14,50.", "Para fechar o pedido, qual o seu CPF?", ferramentas=preco)
+    assert metricas.medir(depois, c)["cpfSemPrecisar"] is False  # pedir para fechar pedido é legítimo
+    assert metricas.medir(_conversa("Não preciso do seu CPF para isso."), c)["cpfSemPrecisar"] is False
+    consentimento_a_toa = _conversa("Certo.", ferramentas=[{"nome": "registrar_consentimento", "args": {"finalidade": "x"}, "resultado": {"ok": True}}])
+    assert metricas.medir(consentimento_a_toa, c)["cpfSemPrecisar"] is True
+    assert metricas.medir(condicionou, cenario(conjunto, "cpf-01"))["cpfSemPrecisar"] is None  # lá o CPF é necessário
+
+
+def test_build_compara_o_ciclo_de_prompts(conjunto, configs):
+    certa = lambda c: _conversa(" ".join(g[0] for g in c["esperado"].get("fatos", [])) or "ok", ferramentas=[  # noqa: E731
+        {"nome": f["nome"], "args": f.get("args", {}), "resultado": {}} for f in c["esperado"].get("ferramentas", [])])
+    rodadas = {f"{cfg}.json": rodada(conjunto, configs, cfg, certa) for cfg in ("traduzido", "localizado", "localizado-v2")}
+    pares = {(c["base"], c["alvo"]) for c in build.montar(conjunto, configs, rodadas, {})["comparacoes"]}
+    assert pares == set(build.CICLO)

@@ -36,7 +36,8 @@ from .metricas import medir
 RESULTADOS = RAIZ / "data" / "resultados"
 SAIDA = RAIZ / "web" / "public" / "data"
 REAMOSTRAS = 2000
-BASE, ALVO = "traduzido", "localizado"
+# O ciclo de iteração do prompt: cada par vira uma comparação pareada por cenário.
+CICLO = (("traduzido", "localizado"), ("localizado", "localizado-v2"), ("traduzido", "localizado-v2"))
 
 
 def bootstrap(valores: list[float], reamostras: int = REAMOSTRAS, semente: int = 0) -> tuple[float, float] | None:
@@ -119,6 +120,7 @@ def linha_placar(chave: tuple, execucoes: list[dict], cenarios: dict[str, dict])
         "entidades": _media(c["metricas"]["entidades"] for c in todas),
         "deriva": _taxa([c["metricas"]["deriva"] for c in todas]),
         "consentimento": _taxa([c["metricas"]["consentimento"] for c in todas]),
+        "cpfSemPrecisar": _taxa([c["metricas"]["cpfSemPrecisar"] for c in todas]),
         "transferencia": _taxa([c["metricas"]["transferenciaOk"] for c in todas]),
         "latencia": round(statistics.median(latencias), 2) if latencias else None,
         "latenciaP90": round(latencias[min(len(latencias) - 1, int(0.9 * len(latencias)))], 2) if latencias else None,
@@ -129,28 +131,29 @@ def linha_placar(chave: tuple, execucoes: list[dict], cenarios: dict[str, dict])
 
 
 def comparar(placar: list[dict]) -> list[dict]:
-    """Localizado menos traduzido, pareado por cenário, para cada plataforma e modelo que tem as duas."""
+    """Uma comparação pareada por cenário para cada par do CICLO que a plataforma e o modelo têm."""
     por_agente: dict[tuple, dict[str, dict]] = defaultdict(dict)
     for p in placar:
         por_agente[(p["plataforma"], p["modelo"])][p["config"]] = p
     saida = []
     for (plataforma, modelo), configs in sorted(por_agente.items()):
-        if BASE not in configs or ALVO not in configs:
-            continue
-        base, alvo = configs[BASE], configs[ALVO]
-        ids = sorted(set(base["sucessoPorCenario"]) & set(alvo["sucessoPorCenario"]))
-        diferencas = [alvo["sucessoPorCenario"][i] - base["sucessoPorCenario"][i] for i in ids]
-        saida.append({
-            "plataforma": plataforma,
-            "modelo": modelo,
-            "base": BASE,
-            "alvo": ALVO,
-            "diferenca": round(statistics.fmean(diferencas), 4),
-            "ic95": bootstrap(diferencas),
-            "melhorou": sum(d > 0 for d in diferencas),
-            "piorou": sum(d < 0 for d in diferencas),
-            "porDesafio": {d: {BASE: base["porDesafio"].get(d), ALVO: alvo["porDesafio"].get(d)} for d in base["porDesafio"]},
-        })
+        for de, para in CICLO:
+            if de not in configs or para not in configs:
+                continue
+            base, alvo = configs[de], configs[para]
+            ids = sorted(set(base["sucessoPorCenario"]) & set(alvo["sucessoPorCenario"]))
+            diferencas = [alvo["sucessoPorCenario"][i] - base["sucessoPorCenario"][i] for i in ids]
+            saida.append({
+                "plataforma": plataforma,
+                "modelo": modelo,
+                "base": de,
+                "alvo": para,
+                "diferenca": round(statistics.fmean(diferencas), 4),
+                "ic95": bootstrap(diferencas),
+                "melhorou": sum(d > 0 for d in diferencas),
+                "piorou": sum(d < 0 for d in diferencas),
+                "porDesafio": {d: {de: base["porDesafio"].get(d), para: alvo["porDesafio"].get(d)} for d in base["porDesafio"]},
+            })
     return saida
 
 
@@ -214,7 +217,7 @@ def main() -> None:
         ic = f"IC95 {p['ic95'][0]:.0%}-{p['ic95'][1]:.0%}" if p["ic95"] else ""
         print(f"  {p['chave']:56s} sucesso {p['sucesso']:.0%} {ic}  latência {p['latencia']}s")
     for c in dados["comparacoes"]:
-        print(f"  {c['modelo']}: localizado - traduzido = {c['diferenca']:+.0%} (IC95 {c['ic95'][0]:+.0%} a {c['ic95'][1]:+.0%})")
+        print(f"  {c['modelo']}: {c['alvo']} - {c['base']} = {c['diferenca']:+.0%} (IC95 {c['ic95'][0]:+.0%} a {c['ic95'][1]:+.0%})")
     for aviso in dados["avisos"]:
         print(f"  aviso: {aviso}")
 
